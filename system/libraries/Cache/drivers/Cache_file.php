@@ -96,6 +96,11 @@ class CI_Cache_file extends CI_Driver {
 	 */
 	public function save($id, $data, $ttl = 60, $raw = FALSE)
 	{
+		if ( ! $this->_valid_id($id))
+		{
+			return FALSE;
+		}
+
 		$contents = array(
 			'time'		=> time(),
 			'ttl'		=> $ttl,
@@ -121,7 +126,7 @@ class CI_Cache_file extends CI_Driver {
 	 */
 	public function delete($id)
 	{
-		return is_file($this->_cache_path.$id) ? unlink($this->_cache_path.$id) : FALSE;
+		return ($this->_valid_id($id) && is_file($this->_cache_path.$id)) ? unlink($this->_cache_path.$id) : FALSE;
 	}
 
 	// ------------------------------------------------------------------------
@@ -217,7 +222,7 @@ class CI_Cache_file extends CI_Driver {
 	 */
 	public function get_metadata($id)
 	{
-		if ( ! is_file($this->_cache_path.$id))
+		if ( ! $this->_valid_id($id) OR ! is_file($this->_cache_path.$id))
 		{
 			return FALSE;
 		}
@@ -268,7 +273,7 @@ class CI_Cache_file extends CI_Driver {
 	 */
 	protected function _get($id)
 	{
-		if ( ! is_file($this->_cache_path.$id))
+		if ( ! $this->_valid_id($id) OR ! is_file($this->_cache_path.$id))
 		{
 			return FALSE;
 		}
@@ -282,6 +287,26 @@ class CI_Cache_file extends CI_Driver {
 		}
 
 		return $data;
+	}
+
+	// ------------------------------------------------------------------------
+
+	/**
+	 * Check a cache ID
+	 *
+	 * The ID is used as a path below the cache directory. Subdirectories
+	 * are allowed, but a '..' segment could reach files outside it. A NUL
+	 * byte is refused too: file functions throw a ValueError for it on
+	 * PHP 8.
+	 *
+	 * @param	string	$id	Cache ID
+	 * @return	bool
+	 */
+	protected function _valid_id($id)
+	{
+		$id = (string) $id;
+
+		return (strpos($id, "\0") === FALSE && ! preg_match('#(?:^|[/\\\\])\.\.(?:[/\\\\]|$)#', $id));
 	}
 
 }

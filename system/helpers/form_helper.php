@@ -102,11 +102,9 @@ if ( ! function_exists('form_open'))
 		// Add CSRF field if enabled, but leave it out for GET requests and requests to external websites.
 		// The action must start with the base URL: an external URL can contain it elsewhere. A
 		// protocol-relative base URL ('//example.com/') is compared without the action's scheme.
-		$base_url = $CI->config->base_url();
-		$own_site = (strpos($action, $base_url) === 0
-			OR (strpos($base_url, '//') === 0 && strpos(preg_replace('#^[a-z][a-z0-9+.-]*:(?=//)#i', '', $action), $base_url) === 0));
-
-		if ($CI->config->item('csrf_protection') === TRUE && $own_site && ! stripos($form, 'method="get"'))
+		if ($CI->config->item('csrf_protection') === TRUE && ! stripos($form, 'method="get"')
+			&& (strpos($action, $base_url = $CI->config->base_url()) === 0
+				OR (strpos($base_url, '//') === 0 && strpos(preg_replace('#^[a-z][a-z0-9+.-]*:(?=//)#i', '', $action), $base_url) === 0)))
 		{
 			// Prepend/append random-length "white noise" around the CSRF
 			// token input, as a form of protection against BREACH attacks

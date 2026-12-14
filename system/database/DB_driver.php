@@ -1028,8 +1028,31 @@ abstract class CI_DB_driver {
 		// We'll need the marker length later
 		$ml = strlen($this->bind_marker);
 
-		// Make sure not to replace a chunk inside a string that happens to match the bind marker
-		if ($c = preg_match_all("/'[^']*'|\"[^\"]*\"/i", $sql, $matches))
+		// Make sure not to replace a chunk inside a string that happens to match the bind marker.
+		// Where escape_str() escapes a quote with a backslash (MySQL and CUBRID, unless the
+		// server is set not to), a string can contain \' and must not end there, or a marker
+		// inside it would be replaced with a bound value. Only those drivers are asked: some
+		// others cannot escape at all. The check needs a connection; without one only numbers,
+		// booleans and NULL can be bound, which cannot carry SQL.
+		// In character sets where a backslash byte can also be the second byte of a character
+		// (Big5, CP932, GBK, GB18030, SJIS), bytes alone can't tell an escape from a
+		// character, so those keep the simple pattern.
+		$backslash_driver = (in_array($this->dbdriver, array('mysqli', 'mysql', 'cubrid'), TRUE)
+			OR ($this->dbdriver === 'pdo' && isset($this->subdriver) && in_array($this->subdriver, array('mysql', 'cubrid'), TRUE)))
+			&& ! in_array(strtolower((string) $this->char_set), array('big5', 'cp932', 'gbk', 'gb18030', 'sjis'), TRUE);
+
+		$strings = ($backslash_driver && $this->conn_id && $this->escape_str("'") === "\\'")
+			? '/\'[^\'\\\\]*+(?:\\\\.[^\'\\\\]*+)*+\'|"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"/s'
+			: "/'[^']*'|\"[^\"]*\"/i";
+
+		if (($c = preg_match_all($strings, $sql, $matches)) === FALSE)
+		{
+			// The strings could not be found (a PCRE limit, e.g. pcre.backtrack_limit with a
+			// very long literal): leave the query unbound rather than guess
+			log_message('error', 'Query bindings could not be applied: the query\'s string literals could not be parsed (PCRE error '.preg_last_error().')');
+			return $sql;
+		}
+		elseif ($c)
 		{
 			$c = preg_match_all('/'.preg_quote($this->bind_marker, '/').'/i',
 				str_replace($matches[0],

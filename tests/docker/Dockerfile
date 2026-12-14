@@ -1,7 +1,7 @@
 # PHP CLI for running the test suite, with the extensions the tests use (as
 # installed by .github/workflows/test-phpunit.yml), plus Composer.
 #
-# Build for one PHP version (7.4 to 8.5):
+# Build for one PHP version (7.4 to 8.6):
 #   docker build --build-arg PHP=7.4 -t codeigniter-tests:7.4 tests/docker
 # Usually built through compose.yml instead; see tests/docker/README.md.
 #
@@ -11,7 +11,7 @@
 # Alpine, because the Debian images for old PHP versions (7.4) can no longer
 # install their packages from the Debian security mirror.
 
-ARG PHP=8.5
+ARG PHP=8.6
 FROM php:${PHP}-cli-alpine
 
 RUN apk add --no-cache \

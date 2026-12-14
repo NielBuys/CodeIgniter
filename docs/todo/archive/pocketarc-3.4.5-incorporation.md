@@ -4,8 +4,9 @@
 **Target:** this repository (CodeIgniter 3.1-stable derivative)
 **Reviewed:** 2026-10-06
 **Status:** Applied 2026-10-06 in `75e7411e2`: `highlight_code()` (section 3) and the
-JSON MIME type (section 4). PHP 8.6 test infrastructure is deferred until PHP 8.6 is
-released (section 5).
+JSON MIME type (section 4). PHP 8.6 test infrastructure (section 5): `tests/patch-vendor.php`
+added 2026-11-13 in `a414c143e`; after the PHP 8.6.0 release (2026-11-19), PHP 8.6 was
+added to the CI matrix and the README updated on 2026-12-14.
 **Verdict:** One real gap: the `highlight_code()` fix for PHP 8.3+, which removes a
 stray `?>` from every query in the profiler. The JSON MIME change is worth taking
 into the application template. The rest is already present here, does not apply,
@@ -205,7 +206,10 @@ Applications that need it must still add `text/plain` to their own `mimes.php`.
 | README "PHP 8.6" | [readme.rst:25](readme.rst#L25) says "PHP 8.5 ready" | Update only once 8.6 runs in CI. |
 | `CI_VERSION` bump | — | Section 6. |
 
-**Decided: deferred until PHP 8.6 is released.** Add 8.6 to the CI matrix then,
+**Done (see Status).** PHP 8.6 replaced 8.5 as the newest version in the CI matrix
+(every database driver plus the JIT job), and `readme.rst` now says "PHP 8.6 ready".
+
+**Original decision: deferred until PHP 8.6 is released.** Add 8.6 to the CI matrix then,
 with `tests/patch-vendor.php` in the same change, and update the README once it
 passes. None of these files are under `system/`, so the deferral has no effect on
 applications.
@@ -256,8 +260,8 @@ this folder's conventions do not apply.
    test (#58).** Cheap. Applications that need it must also edit their own
    `mimes.php`. **Done.**
 3. **Defer the PHP 8.6 test infrastructure (#56)** until 8.6 is wanted in CI.
-   Take `patch-vendor.php` and the matrix entry together. **Deferred until PHP
-   8.6 is released.**
+   Take `patch-vendor.php` and the matrix entry together. **Done after the PHP
+   8.6 release; see Status.**
 4. **No action** on `create_sid()`, `xml_parser_free()`, the `updateTimestamp`
    typo or `.gitignore`: already present.
 5. **Separately decide** the `CI_VERSION` value (section 6). It is a local

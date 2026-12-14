@@ -1025,65 +1025,296 @@ abstract class CI_DB_driver {
 			$bind_count = count($binds);
 		}
 
-		// We'll need the marker length later
+		// Where the markers are, leaving out any inside a string literal (and, where a
+		// backslash escapes, in a comment or an identifier). Bind values' count must
+		// match their count.
+		$offsets = $this->_bind_marker_offsets($sql, $bind_count);
+		if ($bind_count === 0 OR count($offsets) !== $bind_count)
+		{
+			return $sql;
+		}
+
+		// From the last marker, so that the offsets of the earlier ones stay valid
 		$ml = strlen($this->bind_marker);
-
-		// Make sure not to replace a chunk inside a string that happens to match the bind marker.
-		// Where escape_str() escapes a quote with a backslash (MySQL and CUBRID, unless the
-		// server is set not to), a string can contain \' and must not end there, or a marker
-		// inside it would be replaced with a bound value. Only those drivers are asked: some
-		// others cannot escape at all. The check needs a connection; without one only numbers,
-		// booleans and NULL can be bound, which cannot carry SQL.
-		// In character sets where a backslash byte can also be the second byte of a character
-		// (Big5, CP932, GBK, GB18030, SJIS), bytes alone can't tell an escape from a
-		// character, so those keep the simple pattern.
-		$backslash_driver = (in_array($this->dbdriver, array('mysqli', 'mysql', 'cubrid'), TRUE)
-			OR ($this->dbdriver === 'pdo' && isset($this->subdriver) && in_array($this->subdriver, array('mysql', 'cubrid'), TRUE)))
-			&& ! in_array(strtolower((string) $this->char_set), array('big5', 'cp932', 'gbk', 'gb18030', 'sjis'), TRUE);
-
-		$strings = ($backslash_driver && $this->conn_id && $this->escape_str("'") === "\\'")
-			? '/\'[^\'\\\\]*+(?:\\\\.[^\'\\\\]*+)*+\'|"[^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+"/s'
-			: "/'[^']*'|\"[^\"]*\"/i";
-
-		if (($c = preg_match_all($strings, $sql, $matches)) === FALSE)
+		for ($c = $bind_count - 1; $c >= 0; $c--)
 		{
-			// The strings could not be found (a PCRE limit, e.g. pcre.backtrack_limit with a
-			// very long literal): leave the query unbound rather than guess
-			log_message('error', 'Query bindings could not be applied: the query\'s string literals could not be parsed (PCRE error '.preg_last_error().')');
-			return $sql;
-		}
-		elseif ($c)
-		{
-			$c = preg_match_all('/'.preg_quote($this->bind_marker, '/').'/i',
-				str_replace($matches[0],
-					str_replace($this->bind_marker, str_repeat(' ', $ml), $matches[0]),
-					$sql, $c),
-				$matches, PREG_OFFSET_CAPTURE);
-
-			// Bind values' count must match the count of markers in the query
-			if ($bind_count !== $c)
-			{
-				return $sql;
-			}
-		}
-		elseif (($c = preg_match_all('/'.preg_quote($this->bind_marker, '/').'/i', $sql, $matches, PREG_OFFSET_CAPTURE)) !== $bind_count)
-		{
-			return $sql;
-		}
-
-		do
-		{
-			$c--;
 			$escaped_value = $this->escape($binds[$c]);
 			if (is_array($escaped_value))
 			{
 				$escaped_value = '('.implode(',', $escaped_value).')';
 			}
-			$sql = substr_replace($sql, $escaped_value, $matches[0][$c][1], $ml);
+
+			$sql = substr_replace($sql, $escaped_value, $offsets[$c], $ml);
 		}
-		while ($c !== 0);
 
 		return $sql;
+	}
+
+	// --------------------------------------------------------------------
+
+	/**
+	 * Bind marker offsets
+	 *
+	 * Finds the bind markers in a query that are not inside a string literal.
+	 * The query is read once, from the left; only the offsets are kept.
+	 *
+	 * @used-by	CI_DB_driver::compile_binds()
+	 *
+	 * @param	string	$sql		The query
+	 * @param	int	$bind_count	The number of bind values
+	 * @return	int[]	Byte offsets of the markers, in order
+	 */
+	protected function _bind_marker_offsets($sql, $bind_count)
+	{
+		// Where escape_str() escapes a quote with a backslash (MySQL and CUBRID, unless the
+		// server is set not to), a string can contain \' and must not end there, so the
+		// query is read as the server reads it. Only those drivers are asked: some others
+		// cannot escape at all. The check needs a connection; without one only numbers,
+		// booleans and NULL can be bound, which cannot carry SQL.
+		if ((in_array($this->dbdriver, array('mysqli', 'mysql', 'cubrid'), TRUE)
+				OR ($this->dbdriver === 'pdo' && isset($this->subdriver) && in_array($this->subdriver, array('mysql', 'cubrid'), TRUE)))
+			&& $this->conn_id && $this->escape_str("'") === "\\'")
+		{
+			// Markers in comments and `identifiers` count for nothing on the server. A
+			// query that still passes values for those in line comments (e.g. a line
+			// commented out) binds as it always has, with them counted.
+			$offsets = $this->_bind_marker_offsets_backslash($sql, FALSE);
+			return (count($offsets) === $bind_count)
+				? $offsets
+				: $this->_bind_marker_offsets_backslash($sql, TRUE);
+		}
+
+		// Elsewhere a quote inside a string is doubled, so a string is everything between
+		// two quotes ('' inside one reads as two strings, which is the same); a quote with
+		// no partner starts no string
+		$marker = $this->bind_marker;
+		$ml = strlen($marker);
+		$len = strlen($sql);
+		// The marker is matched in any case, as it always was
+		$special = '\'"'.strtolower($marker[0]).strtoupper($marker[0]);
+		$offsets = array();
+
+		for ($i = 0; $i < $len; )
+		{
+			$i += strcspn($sql, $special, $i);
+			if ($i >= $len)
+			{
+				break;
+			}
+
+			$ch = $sql[$i];
+			if (($ch === "'" OR $ch === '"') && ($end = strpos($sql, $ch, $i + 1)) !== FALSE)
+			{
+				$i = $end + 1;
+			}
+			elseif (substr_compare($sql, $marker, $i, $ml, TRUE) === 0)
+			{
+				$offsets[] = $i;
+				$i += $ml;
+			}
+			else
+			{
+				$i++;
+			}
+		}
+
+		return $offsets;
+	}
+
+	// --------------------------------------------------------------------
+
+	/**
+	 * Bind marker offsets where a backslash escapes
+	 *
+	 * Reads the query once, from the left, as the MySQL (or CUBRID) lexer
+	 * does: a string runs to its closing quote ('' and \' inside it do not
+	 * close it), or to the end if it has none; comments and `identifiers`
+	 * are read whole, so a quote in them starts no string, and their markers
+	 * are not counted (with $all, those in line comments are). MySQL's and
+	 * MariaDB's executable comments (opened with slash, star and '!' or 'M!')
+	 * are read as code, to their closing star and slash, as a server runs
+	 * them; one the server skips (for its version or kind) should hold no
+	 * marker or lone quote.
+	 *
+	 * In Big5, CP932, GBK, GB18030 and SJIS the second byte of a character
+	 * can be a backslash or a backtick, so, as the server does, a whole
+	 * character is read where one starts (my_ismbchar() ranges); a byte that
+	 * does not start a valid character is read on its own. Which of these
+	 * the connection uses is asked of escape_str() itself, which escapes as
+	 * the server reads: a DSN, db_set_charset() or the server's default can
+	 * all differ from the char_set setting. A character it leaves unchanged
+	 * starts with a lead byte. CP932 reads like SJIS here, and GB18030 like
+	 * GBK: the bytes of its four-byte characters are never a quote, a
+	 * backslash or a backtick.
+	 *
+	 * @used-by	CI_DB_driver::_bind_marker_offsets()
+	 *
+	 * @param	string	$sql		The query
+	 * @param	bool	$all		Whether to count markers in line comments too
+	 * @return	int[]	Byte offsets of the markers, in order
+	 */
+	protected function _bind_marker_offsets_backslash($sql, $all)
+	{
+		$lead_95 = ($this->escape_str("\x95\x5C") === "\x95\x5C");
+		$lead_a1 = ($this->escape_str("\xA1\x5C") === "\xA1\x5C");
+
+		if ($lead_95 && ! $lead_a1)
+		{
+			// SJIS, CP932
+			$leads = array(array(0x81, 0x9F), array(0xE0, 0xFC));
+			$trails = array(array(0x40, 0x7E), array(0x80, 0xFC));
+		}
+		elseif ($lead_95)
+		{
+			// GBK, GB18030
+			$leads = array(array(0x81, 0xFE));
+			$trails = array(array(0x40, 0x7E), array(0x80, 0xFE));
+		}
+		elseif ($lead_a1)
+		{
+			// Big5
+			$leads = array(array(0xA1, 0xF9));
+			$trails = array(array(0x40, 0x7E), array(0xA1, 0xFE));
+		}
+		else
+		{
+			$leads = $trails = array();
+		}
+
+		$lead_bytes = '';
+		foreach ($leads as $range)
+		{
+			$lead_bytes .= implode('', array_map('chr', range($range[0], $range[1])));
+		}
+
+		$trail_map = array();
+		foreach ($trails as $range)
+		{
+			foreach (range($range[0], $range[1]) as $byte)
+			{
+				$trail_map[chr($byte)] = TRUE;
+			}
+		}
+
+		$cubrid = ($this->dbdriver === 'cubrid' OR (isset($this->subdriver) && $this->subdriver === 'cubrid'));
+		$marker = $this->bind_marker;
+		$ml = strlen($marker);
+		$len = strlen($sql);
+		$offsets = array();
+		$executable = FALSE;
+
+		// The bytes that can start something: quotes, comments, the end of an executable
+		// comment, the marker, a character
+		$special = '\'"`-/*'.($cubrid ? '' : '#').strtolower($marker[0]).strtoupper($marker[0]).$lead_bytes;
+
+		for ($i = 0; $i < $len; )
+		{
+			$i += strcspn($sql, $special, $i);
+			if ($i >= $len)
+			{
+				break;
+			}
+
+			$start = $i;
+			$ch = $sql[$i];
+			$next = isset($sql[$i + 1]) ? $sql[$i + 1] : '';
+
+			// The marker is matched in any case, as it always was
+			if (substr_compare($sql, $marker, $i, $ml, TRUE) === 0)
+			{
+				$offsets[] = $i;
+				$i += $ml;
+				continue;
+			}
+			elseif ($ch === "'" OR $ch === '"' OR $ch === '`')
+			{
+				// A backslash escapes the next byte, except in an `identifier`
+				$stop = $ch.($ch === '`' ? '' : '\\').$lead_bytes;
+				for ($i++; $i < $len; )
+				{
+					$i += strcspn($sql, $stop, $i);
+					if ($i >= $len)
+					{
+						break;
+					}
+					elseif ($sql[$i] === '\\')
+					{
+						$i += 2;
+					}
+					elseif ($sql[$i] === $ch)
+					{
+						$i++;
+						if ($i >= $len OR $sql[$i] !== $ch)
+						{
+							break;
+						}
+
+						// A doubled quote: still inside
+						$i++;
+					}
+					else
+					{
+						$i += (isset($sql[$i + 1]) && isset($trail_map[$sql[$i + 1]])) ? 2 : 1;
+					}
+				}
+
+				// Never a marker inside a string or an identifier
+				continue;
+			}
+			elseif ($ch === '#'
+				OR ($ch === '-' && $next === '-' && ($cubrid OR ! isset($sql[$i + 2]) OR ord($sql[$i + 2]) <= 0x20 OR ord($sql[$i + 2]) === 0x7F))
+				OR ($cubrid && $ch === '/' && $next === '/'))
+			{
+				// A comment to the end of the line
+				$i = (($eol = strpos($sql, "\n", $i)) === FALSE) ? $len : $eol + 1;
+
+				// Its markers are counted only if asked to: a value bound there cannot
+				// end the comment, as escaping turns a line break into \n
+				if ($all)
+				{
+					$chunk = substr($sql, $start, $i - $start);
+					for ($p = stripos($chunk, $marker); $p !== FALSE; $p = stripos($chunk, $marker, $p + $ml))
+					{
+						$offsets[] = $start + $p;
+					}
+				}
+			}
+			elseif ($ch === '/' && $next === '*')
+			{
+				if ( ! $cubrid && ! $executable && substr_compare($sql, '/*!', $i, 3) === 0)
+				{
+					$executable = TRUE;
+					$i += 3;
+					continue;
+				}
+				elseif ( ! $cubrid && ! $executable && substr_compare($sql, '/*M!', $i, 4) === 0)
+				{
+					$executable = TRUE;
+					$i += 4;
+					continue;
+				}
+
+				// A block comment: its markers are never counted, as a value bound
+				// there could end it with */
+				$i = (($end = strpos($sql, '*/', $i + 2)) === FALSE) ? $len : $end + 2;
+			}
+			elseif ($ch === '*' && $next === '/' && $executable)
+			{
+				$executable = FALSE;
+				$i += 2;
+				continue;
+			}
+			elseif (strpos($lead_bytes, $ch) !== FALSE)
+			{
+				$i += (isset($sql[$i + 1]) && isset($trail_map[$sql[$i + 1]])) ? 2 : 1;
+			}
+			else
+			{
+				$i++;
+			}
+		}
+
+		return $offsets;
 	}
 
 	// --------------------------------------------------------------------

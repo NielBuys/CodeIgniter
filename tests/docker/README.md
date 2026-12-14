@@ -11,7 +11,7 @@ added to it; see the comment at the top of the workflow file.
   services, and a PHP container on the same network. No ports are published on
   the host, so a local MySQL or PostgreSQL server is not affected.
 - `Dockerfile` builds PHP with the extensions the tests use and Composer, for
-  any PHP version from 7.4 to 8.5.
+  any PHP version from 7.4 to 8.6.
 - `run-tests.sh` copies the checkout into the container, runs
   `composer install` (PHPUnit 9 on PHP 7.4 and 8.0, as in CI) and runs each
   database configuration in `tests/travis` with the workflow's flags and PHP
@@ -24,14 +24,14 @@ Requirements: Docker with Compose v2 (`docker compose`).
 Run from the repository root.
 
 All six database configurations (`mysqli`, `pdo/mysql`, `pgsql`, `pdo/pgsql`,
-`sqlite`, `pdo/sqlite`) on PHP 8.5, the default:
+`sqlite`, `pdo/sqlite`) on PHP 8.6, the default:
 
 ```bash
 docker compose -f tests/docker/compose.yml run --rm --build php
 ```
 
 On another PHP version, set `PHP_VERSION`. Run at least the oldest (7.4) and
-the newest (8.5) before creating a pull request, one after the other: all runs
+the newest (8.6) before creating a pull request, one after the other: all runs
 share the same test databases.
 
 ```bash
@@ -45,7 +45,7 @@ $env:PHP_VERSION = '7.4'; docker compose -f tests/docker/compose.yml run --rm --
 ```
 
 The variable stays set for the rest of the PowerShell session; clear it with
-`Remove-Item Env:PHP_VERSION` to go back to PHP 8.5. The first line of output
+`Remove-Item Env:PHP_VERSION` to go back to PHP 8.6. The first line of output
 names the PHP version that ran.
 
 With the opcache JIT on, as in the workflow's JIT job (PHP 8.0 and later on

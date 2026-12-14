@@ -103,7 +103,7 @@ The jobs of the PHPUnit workflow (`.github/workflows/test-phpunit.yml`) also run
 
 You need Docker with Compose v2 (`docker compose`). Run the commands from the repository root.
 
-1. Run all six database configurations (`mysqli`, `pdo/mysql`, `pgsql`, `pdo/pgsql`, `sqlite`, `pdo/sqlite`) on PHP 8.5:
+1. Run all six database configurations (`mysqli`, `pdo/mysql`, `pgsql`, `pdo/pgsql`, `sqlite`, `pdo/sqlite`) on PHP 8.6:
 
    `docker compose -f tests/docker/compose.yml run --rm --build php`
 
@@ -111,7 +111,7 @@ You need Docker with Compose v2 (`docker compose`). Run the commands from the re
 
    `PHP_VERSION=7.4 docker compose -f tests/docker/compose.yml run --rm --build php`
 
-   In PowerShell: `$env:PHP_VERSION = '7.4'; docker compose -f tests/docker/compose.yml run --rm --build php`, then `Remove-Item Env:PHP_VERSION` to go back to PHP 8.5.
+   In PowerShell: `$env:PHP_VERSION = '7.4'; docker compose -f tests/docker/compose.yml run --rm --build php`, then `Remove-Item Env:PHP_VERSION` to go back to PHP 8.6.
 
 3. Each configuration prints `PASS` or `FAIL`; a failure prints PHPUnit's details. All must pass.
 
@@ -119,4 +119,4 @@ You need Docker with Compose v2 (`docker compose`). Run the commands from the re
 
    `docker compose -f tests/docker/compose.yml down`
 
-`--build` is only needed the first time for each PHP version, or after `tests/docker/Dockerfile` changes. Any PHP version from 7.4 to 8.5 can be set in `PHP_VERSION`. To run only some configurations, name them, for example `docker compose -f tests/docker/compose.yml run --rm php sqlite pdo/sqlite`. To run with the opcache JIT on, as in the workflow's JIT job, add `JIT=1` (PHP 8.0 and later on x86-64, 8.1 and later on ARM64). See [tests/docker/README.md](tests/docker/README.md) for details.
+`--build` is only needed the first time for each PHP version, or after `tests/docker/Dockerfile` changes. Any PHP version from 7.4 to 8.6 can be set in `PHP_VERSION`. To run only some configurations, name them, for example `docker compose -f tests/docker/compose.yml run --rm php sqlite pdo/sqlite`. To run with the opcache JIT on, as in the workflow's JIT job, add `JIT=1` (PHP 8.0 and later on x86-64, 8.1 and later on ARM64). See [tests/docker/README.md](tests/docker/README.md) for details.

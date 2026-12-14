@@ -22,7 +22,7 @@ https://github.com/NielBuys/CodeIgniter/releases
 Server Requirements
 *******************
 
-PHP version 7.4 or newer is recommended (PHP 8.5 ready).
+PHP version 7.4 or newer is recommended (PHP 8.6 ready).
 
 ************
 Installation

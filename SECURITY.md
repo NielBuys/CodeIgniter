@@ -124,6 +124,15 @@ DB — the source `composer audit` uses — and the GitHub Advisory Database ent
 |---|---|---|
 | CVE-2026-63220 — `IncomingRequest::isSecure()` trusted `X-Forwarded-Proto` / `Front-End-Https` from any client (fixed in 4.7.4 by trusting them only from configured proxies) | `is_https()` in `system/core/Common.php` trusts the same two headers from any client | **Low.** CI3 uses `is_https()` in two places: the scheme of the auto-detected `base_url` (only when `$config['base_url']` is empty, which is not meant for production; the host comes from `SERVER_ADDR`, not the request), and the decision to skip the CSRF cookie when `cookie_secure` is on. A spoofed header changes only the attacker's own response, unless that response is cached and served to others. Restricting the headers to `$config['proxy_ips']`, as CI4 does, would stop HTTPS detection on proxied sites that have not set `proxy_ips`, a breaking change. Not changed; revisit if a CI3-specific report appears. |
 
+### Differences from upstream kept on purpose
+
+Reviewed and left as they are. A review that compares this fork with CodeIgniter 3
+upstream will find these; the reason is recorded here and in the code.
+
+| Area | Difference from upstream | Why it is kept |
+|---|---|---|
+| `xss_clean()` URL decoding (`system/core/Security.php`, since 3.1.19) | Decodes only `%3C %3E %22 %27 %3D %28 %29 %2F %5C %3B`, once, also when written with spaces (`% 3C`). Upstream decoded the whole string with `rawurldecode()` and also decoded `%`-sequences written with spaces, repeating until the string stopped changing, so double (`%253C`) and split (`%3%43`) encodings were decoded and filtered; here they are returned as they are. | Upstream's decoding altered ordinary text: in `60% acqua`, `% ac` was read as an encoding, giving `60`, byte `0xAC`, `qua`, which is not valid UTF-8. Browsers do not URL-decode HTML text, and decode a URL only once, so the encodings left in place are inert in a page. An application that URL-decodes the cleaned output must run `xss_clean()` again on the decoded value. Covered by `Security_test::test_xss_clean_double_and_split_encodings_are_kept()` and the `60% acqua` check in `Security_test::test_xss_clean()`. |
+
 ### Development dependencies
 
 Not shipped to users of this fork (`require-dev` only), but `composer audit` on this

@@ -393,8 +393,10 @@ if ( ! function_exists('auto_link'))
 	 */
 	function auto_link($str, $type = 'both', $popup = FALSE)
 	{
-		// Find and replace any URLs.
-		if ($type !== 'email' && preg_match_all('#(\w*://|www\.)[a-z0-9]+(-+[a-z0-9]+)*(\.[a-z0-9]+(-+[a-z0-9]+)*)+(/([^\s()<>;]+\w)?/?)?#i', $str, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER))
+		// Find and replace any URLs. Schemes that run script (javascript://,
+		// vbscript://, livescript://, data://) are not linked; the scheme must
+		// start a word, so no such link can be matched from its middle.
+		if ($type !== 'email' && preg_match_all('#((?<!\w)(?!(?:java|vb|live)script:|data:)\w*://|www\.)[a-z0-9]+(-+[a-z0-9]+)*(\.[a-z0-9]+(-+[a-z0-9]+)*)+(/([^\s()<>;]+\w)?/?)?#i', $str, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER))
 		{
 			// Set our target HTML if using popup links.
 			$target = ($popup) ? ' target="_blank" rel="noopener"' : '';
@@ -409,7 +411,9 @@ if ( ! function_exists('auto_link'))
 				//
 				// With PREG_OFFSET_CAPTURE, both of the above is an array,
 				// where the actual value is held in [0] and its offset at the [1] index.
-				$a = '<a href="'.(strpos($match[1][0], '/') ? '' : 'http://').$match[0][0].'"'.$target.'>'.$match[0][0].'</a>';
+				// A double quote in the URL would end the href attribute. Only
+				// that is replaced: the text may already be HTML-escaped.
+				$a = '<a href="'.(strpos($match[1][0], '/') ? '' : 'http://').str_replace('"', '&quot;', $match[0][0]).'"'.$target.'>'.$match[0][0].'</a>';
 				$str = substr_replace($str, $a, $match[0][1], strlen($match[0][0]));
 			}
 		}

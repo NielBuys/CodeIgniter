@@ -89,13 +89,14 @@ if ( ! function_exists('form_open'))
 			$attributes .= ' accept-charset="'.strtolower(config_item('charset')).'"';
 		}
 
-		$form = '<form action="'.$action.'"'.$attributes.">\n";
+		// The action and hidden field names are escaped as attribute values
+		$form = '<form action="'.htmlspecialchars((string) $action, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"'.$attributes.">\n";
 
 		if (is_array($hidden))
 		{
 			foreach ($hidden as $name => $value)
 			{
-				$form .= '<input type="hidden" name="'.$name.'" value="'.html_escape($value).'" />'."\n";
+				$form .= '<input type="hidden" name="'.htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'" value="'.html_escape($value).'" />'."\n";
 			}
 		}
 
@@ -207,7 +208,7 @@ if ( ! function_exists('form_hidden'))
 
 		if ( ! is_array($value))
 		{
-			$form .= '<input type="hidden" name="'.$name.'" value="'.html_escape($value)."\" />\n";
+			$form .= '<input type="hidden" name="'.htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'" value="'.html_escape($value)."\" />\n";
 		}
 		else
 		{
@@ -425,13 +426,13 @@ if ( ! function_exists('form_dropdown'))
 					continue;
 				}
 
-				$form .= '<optgroup label="'.$key."\">\n";
+				$form .= '<optgroup label="'.htmlspecialchars((string) $key, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."\">\n";
 
 				foreach ($val as $optgroup_key => $optgroup_val)
 				{
 					$sel = in_array($optgroup_key, $selected) ? ' selected="selected"' : '';
 					$form .= '<option value="'.html_escape($optgroup_key).'"'.$sel.'>'
-						.(string) $optgroup_val."</option>\n";
+						.htmlspecialchars((string) $optgroup_val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."</option>\n";
 				}
 
 				$form .= "</optgroup>\n";
@@ -440,7 +441,7 @@ if ( ! function_exists('form_dropdown'))
 			{
 				$form .= '<option value="'.html_escape($key).'"'
 					.(in_array($key, $selected) ? ' selected="selected"' : '').'>'
-					.(string) $val."</option>\n";
+					.htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."</option>\n";
 			}
 		}
 
@@ -612,7 +613,7 @@ if ( ! function_exists('form_label'))
 
 		if ($id !== '')
 		{
-			$label .= ' for="'.$id.'"';
+			$label .= ' for="'.htmlspecialchars((string) $id, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"';
 		}
 
 		$label .= _attributes_to_string($attributes);
@@ -973,6 +974,13 @@ if ( ! function_exists('_parse_form_attributes'))
 			{
 				continue;
 			}
+			else
+			{
+				// Other attributes are escaped too. Text that is already
+				// escaped is left as it is, and invalid characters are
+				// replaced rather than lost.
+				$val = htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE);
+			}
 
 			$att .= $key.'="'.$val.'" ';
 		}
@@ -1009,9 +1017,10 @@ if ( ! function_exists('_attributes_to_string'))
 		{
 			$atts = '';
 
+			// Values are escaped as in _parse_form_attributes()
 			foreach ($attributes as $key => $val)
 			{
-				$atts .= ' '.$key.'="'.$val.'"';
+				$atts .= ' '.$key.'="'.htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"';
 			}
 
 			return $atts;

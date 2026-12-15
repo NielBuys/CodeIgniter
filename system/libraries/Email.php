@@ -2118,6 +2118,15 @@ class CI_Email {
 	 */
 	protected function _send_command($cmd, $data = '')
 	{
+		// An address is sent inside a single command line. A CR or LF in it
+		// would end that line early and send the rest as further SMTP
+		// commands, so such an address is refused and the message is not sent.
+		if (($cmd === 'from' OR $cmd === 'to') && strpbrk((string) $data, "\r\n") !== FALSE)
+		{
+			$this->_set_error_message('lang:email_invalid_address', str_replace(array("\r", "\n"), ' ', $data));
+			return FALSE;
+		}
+
 		switch ($cmd)
 		{
 			case 'hello' :

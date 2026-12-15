@@ -89,18 +89,23 @@ if ( ! function_exists('form_open'))
 			$attributes .= ' accept-charset="'.strtolower(config_item('charset')).'"';
 		}
 
-		$form = '<form action="'.$action.'"'.$attributes.">\n";
+		// The action and hidden field names are escaped as attribute values
+		$form = '<form action="'.htmlspecialchars((string) $action, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"'.$attributes.">\n";
 
 		if (is_array($hidden))
 		{
 			foreach ($hidden as $name => $value)
 			{
-				$form .= '<input type="hidden" name="'.$name.'" value="'.html_escape($value).'" />'."\n";
+				$form .= '<input type="hidden" name="'.htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'" value="'.html_escape($value).'" />'."\n";
 			}
 		}
 
-		// Add CSRF field if enabled, but leave it out for GET requests and requests to external websites
-		if ($CI->config->item('csrf_protection') === TRUE && strpos($action, $CI->config->base_url()) !== FALSE && ! stripos($form, 'method="get"'))
+		// Add CSRF field if enabled, but leave it out for GET requests and requests to external websites.
+		// The action must start with the base URL: an external URL can contain it elsewhere. A
+		// protocol-relative base URL ('//example.com/') is compared without the action's scheme.
+		if ($CI->config->item('csrf_protection') === TRUE && ! stripos($form, 'method="get"')
+			&& (strpos($action, $base_url = $CI->config->base_url()) === 0
+				OR (strpos($base_url, '//') === 0 && strpos(preg_replace('#^[a-z][a-z0-9+.-]*:(?=//)#i', '', $action), $base_url) === 0)))
 		{
 			// Prepend/append random-length "white noise" around the CSRF
 			// token input, as a form of protection against BREACH attacks
@@ -203,7 +208,7 @@ if ( ! function_exists('form_hidden'))
 
 		if ( ! is_array($value))
 		{
-			$form .= '<input type="hidden" name="'.$name.'" value="'.html_escape($value)."\" />\n";
+			$form .= '<input type="hidden" name="'.htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'" value="'.html_escape($value)."\" />\n";
 		}
 		else
 		{
@@ -421,13 +426,13 @@ if ( ! function_exists('form_dropdown'))
 					continue;
 				}
 
-				$form .= '<optgroup label="'.$key."\">\n";
+				$form .= '<optgroup label="'.htmlspecialchars((string) $key, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."\">\n";
 
 				foreach ($val as $optgroup_key => $optgroup_val)
 				{
 					$sel = in_array($optgroup_key, $selected) ? ' selected="selected"' : '';
 					$form .= '<option value="'.html_escape($optgroup_key).'"'.$sel.'>'
-						.(string) $optgroup_val."</option>\n";
+						.htmlspecialchars((string) $optgroup_val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."</option>\n";
 				}
 
 				$form .= "</optgroup>\n";
@@ -436,7 +441,7 @@ if ( ! function_exists('form_dropdown'))
 			{
 				$form .= '<option value="'.html_escape($key).'"'
 					.(in_array($key, $selected) ? ' selected="selected"' : '').'>'
-					.(string) $val."</option>\n";
+					.htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)."</option>\n";
 			}
 		}
 
@@ -608,7 +613,7 @@ if ( ! function_exists('form_label'))
 
 		if ($id !== '')
 		{
-			$label .= ' for="'.$id.'"';
+			$label .= ' for="'.htmlspecialchars((string) $id, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"';
 		}
 
 		$label .= _attributes_to_string($attributes);
@@ -969,6 +974,13 @@ if ( ! function_exists('_parse_form_attributes'))
 			{
 				continue;
 			}
+			else
+			{
+				// Other attributes are escaped too. Text that is already
+				// escaped is left as it is, and invalid characters are
+				// replaced rather than lost.
+				$val = htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE);
+			}
 
 			$att .= $key.'="'.$val.'" ';
 		}
@@ -1005,9 +1017,10 @@ if ( ! function_exists('_attributes_to_string'))
 		{
 			$atts = '';
 
+			// Values are escaped as in _parse_form_attributes()
 			foreach ($attributes as $key => $val)
 			{
-				$atts .= ' '.$key.'="'.$val.'"';
+				$atts .= ' '.$key.'="'.htmlspecialchars((string) $val, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'"';
 			}
 
 			return $atts;

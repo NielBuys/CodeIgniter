@@ -190,23 +190,21 @@ if ( ! function_exists('img'))
 
 		$img = '<img';
 
+		// The URL and attribute values are escaped. Text that is already
+		// escaped is left as it is, and invalid characters are replaced
+		// rather than lost. Attribute names are written as given.
+		$charset = config_item('charset');
+
 		foreach ($src as $k => $v)
 		{
 			if ($k === 'src' && ! preg_match('#^(data:[a-z,;])|(([a-z]+:)?(?<!data:)//)#i', $v))
 			{
-				if ($index_page === TRUE)
-				{
-					$img .= ' src="'.get_instance()->config->site_url($v).'"';
-				}
-				else
-				{
-					$img .= ' src="'.get_instance()->config->base_url($v).'"';
-				}
+				$v = ($index_page === TRUE)
+					? get_instance()->config->site_url($v)
+					: get_instance()->config->base_url($v);
 			}
-			else
-			{
-				$img .= ' '.$k.'="'.$v.'"';
-			}
+
+			$img .= ' '.$k.'="'.htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, $charset, FALSE).'"';
 		}
 
 		return $img._stringify_attributes($attributes).' />';
@@ -280,52 +278,52 @@ if ( ! function_exists('link_tag'))
 		$CI =& get_instance();
 		$link = '<link ';
 
+		// The URL and attribute values are escaped as in img()
+		$charset = config_item('charset');
+		$esc = function ($str) use ($charset)
+		{
+			return htmlspecialchars((string) $str, ENT_QUOTES | ENT_SUBSTITUTE, $charset, FALSE);
+		};
+
 		if (is_array($href))
 		{
 			foreach ($href as $k => $v)
 			{
 				if ($k === 'href' && ! preg_match('#^([a-z]+:)?//#i', $v))
 				{
-					if ($index_page === TRUE)
-					{
-						$link .= 'href="'.$CI->config->site_url($v).'" ';
-					}
-					else
-					{
-						$link .= 'href="'.$CI->config->base_url($v).'" ';
-					}
+					$v = ($index_page === TRUE)
+						? $CI->config->site_url($v)
+						: $CI->config->base_url($v);
 				}
-				else
-				{
-					$link .= $k.'="'.$v.'" ';
-				}
+
+				$link .= $k.'="'.$esc($v).'" ';
 			}
 		}
 		else
 		{
 			if (preg_match('#^([a-z]+:)?//#i', $href))
 			{
-				$link .= 'href="'.$href.'" ';
+				$link .= 'href="'.$esc($href).'" ';
 			}
 			elseif ($index_page === TRUE)
 			{
-				$link .= 'href="'.$CI->config->site_url($href).'" ';
+				$link .= 'href="'.$esc($CI->config->site_url($href)).'" ';
 			}
 			else
 			{
-				$link .= 'href="'.$CI->config->base_url($href).'" ';
+				$link .= 'href="'.$esc($CI->config->base_url($href)).'" ';
 			}
 
-			$link .= 'rel="'.$rel.'" type="'.$type.'" ';
+			$link .= 'rel="'.$esc($rel).'" type="'.$esc($type).'" ';
 
 			if ($media !== '')
 			{
-				$link .= 'media="'.$media.'" ';
+				$link .= 'media="'.$esc($media).'" ';
 			}
 
 			if ($title !== '')
 			{
-				$link .= 'title="'.$title.'" ';
+				$link .= 'title="'.$esc($title).'" ';
 			}
 		}
 
@@ -368,7 +366,9 @@ if ( ! function_exists('meta'))
 			$content	= isset($meta['content'])				? $meta['content'] : '';
 			$newline	= isset($meta['newline'])				? $meta['newline'] : "\n";
 
-			$str .= '<meta '.$type.'="'.$name.'" content="'.$content.'" />'.$newline;
+			// The name and content are escaped as in img()
+			$str .= '<meta '.$type.'="'.htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE)
+				.'" content="'.htmlspecialchars((string) $content, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE).'" />'.$newline;
 		}
 
 		return $str;

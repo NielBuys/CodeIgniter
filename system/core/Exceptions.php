@@ -275,6 +275,13 @@ class CI_Exceptions {
 				$filepath = $x[count($x)-2].'/'.end($x);
 			}
 
+			// Escape the message to prevent reflected XSS: PHP's own messages
+			// can quote user input, e.g. 'Undefined array key "<script>"'.
+			// With html_errors on, PHP has already escaped the messages of
+			// built-in functions, so entities are not escaped again; invalid
+			// characters are replaced, so the message is not lost.
+			$message = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, config_item('charset'), FALSE);
+
 			$template = 'html'.DIRECTORY_SEPARATOR.'error_php';
 		}
 		else

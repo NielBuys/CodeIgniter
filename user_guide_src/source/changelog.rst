@@ -7,6 +7,50 @@ fork. Issue numbers without a prefix refer to the original
 `bcit-ci/CodeIgniter <https://github.com/bcit-ci/CodeIgniter>`_ repository; ``pocketarc #N`` refers to
 `pocketarc/codeigniter <https://github.com/pocketarc/codeigniter>`_.
 
+Version 3.1.26
+==============
+
+Release Date: Dec 15, 2026
+
+-  General Changes
+
+   -  Added ``$config['proxy_ips_rightmost']``, off by default. When it is on, :doc:`Input Library <libraries/input>` method ``ip_address()`` reads ``X-Forwarded-For`` from the right: addresses in ``$config['proxy_ips']`` are skipped and the first other address is used, a port after it is dropped, and only the first forwarding header present is read. By default the first address in the header is used, which the client chooses.
+
+      .. note:: Sites behind a proxy that appends to ``X-Forwarded-For`` (most load balancers, and nginx with ``$proxy_add_x_forwarded_for``) should set ``$config['proxy_ips_rightmost'] = TRUE`` and list every proxy in ``$config['proxy_ips']``. It makes no difference for a proxy that replaces the header with a single address.
+
+   -  Added *docs/fork-additions.md*, linked from the readme: a reference for the settings and features this fork adds on top of CodeIgniter 3, which the CodeIgniter 3 user guide does not cover.
+   -  Added PHP 8.6 to the test matrix; the readme now says "PHP 8.6 ready".
+
+-  **Security**
+
+   -  Fixed SQL injection (GHSA-j389-wxfq-8vwp, high) in query bindings: on MySQL, a bind marker inside a backslash-escaped string literal (e.g. the output of ``escape()``) was replaced with the next bound value, which then landed outside the quotes. ``compile_binds()`` now finds markers by position. On MySQL and CUBRID connections it reads the query as the server does, including comments, backtick identifiers, executable comments and the Big5, CP932, GBK, GB18030 and SJIS character sets.
+
+      .. note:: On MySQL and CUBRID connections that escape quotes with a backslash (not under ``NO_BACKSLASH_ESCAPES``), a ``?`` inside a comment or a backtick identifier is no longer a bind marker when the number of values matches the markers outside them. A query that passes values for markers in a ``--`` (followed by a space) or ``#`` comment binds as before. A query that passes values for markers in a ``/* */`` comment or a backtick identifier is now left unbound, as a value bound there could end the comment or the identifier.
+
+   -  Fixed command injection (GHSA-8g5x-6hj5-xq33, high) in :doc:`Image Manipulation Library <libraries/image_lib>` method ``rotate()`` with ImageMagick on PHP 7.4, where an angle such as ``"90;id"`` passed the loose check. Angles are now compared strictly; ``90``, ``'90'``, ``' 90 '`` and ``90.0`` still work.
+   -  Fixed SMTP command injection (GHSA-r7qc-44vm-4cmf, medium) in the :doc:`Email Library <libraries/email>`: a line break in the sender or a recipient address added SMTP commands. Such a message is no longer sent. The ``mail`` and ``sendmail`` protocols are unchanged.
+   -  Fixed cross-site scripting (GHSA-hmc4-4cg6-c4w7, medium) in the :doc:`Form Helper <helpers/form_helper>`: attribute values, option and optgroup text, ``form_label()``'s ``for``, ``form_open()``'s action and hidden field names, and ``form_hidden()``'s field names are now escaped.
+
+      .. note:: Browsers decode attribute values, so escaped values behave the same. Option text with markup in it is now shown as text. An application that put ``"`` in an attribute value to add further attributes must pass them separately. Already-escaped text is left alone, except for HTML5-only entities such as ``&apos;``, which are escaped again.
+
+   -  Fixed cross-site scripting (GHSA-q8gj-xm37-fxgm, medium) in the :doc:`URL Helper <helpers/url_helper>`: ``anchor()``, ``anchor_popup()`` and ``mailto()`` now escape the URL. ``anchor_popup()`` also escapes the window name and attributes in ``onclick``. In the HTML source, ``&`` in these URLs is written as ``&amp;``. URLs with a scheme followed by ``//`` (including ``javascript://``) are still linked as given: ``anchor()`` does not filter URL schemes.
+   -  Fixed cross-site scripting (GHSA-9cfq-mrjh-qr3c, medium) in the :doc:`HTML Helper <helpers/html_helper>`: ``img()`` (``src`` and the values of its array form), ``link_tag()`` (``href``, ``rel``, ``type``, ``media``, ``title`` and its array values) and ``meta()`` (``name`` and ``content``) now escape what they write. Already-escaped text is left as it is; extra attributes passed to ``img()`` as ``$attributes`` are written as given, as before.
+   -  Fixed cross-site scripting (GHSA-3j2j-m43q-5v3m, medium) in :doc:`URL Helper <helpers/url_helper>` function ``auto_link()``: ``javascript://``, ``vbscript://``, ``livescript://`` and ``data://`` text is left as plain text, and a ``"`` in a URL is written as ``&quot;`` in the href.
+   -  Fixed path traversal (GHSA-hp6p-x2rj-34vq, medium) in :doc:`Security Library <libraries/security>` method ``sanitize_filename()``, which could return ``../`` or ``..\`` sequences. Backslashes are now removed inside the loop: ``a\\b`` gives ``ab`` (was ``a\b``) and ``\0`` gives ``0``.
+   -  Fixed denial of service (GHSA-gj87-24x7-mgg5, medium) in e-mail validation: addresses over 4096 bytes are invalid before ``idn_to_ascii()`` runs, in the :doc:`Form Validation Library <libraries/form_validation>` and the :doc:`Email Library <libraries/email>`.
+   -  Fixed cross-site scripting (GHSA-3f4v-pxx2-r43x, low) on the PHP error page: ``show_php_error()`` now escapes the message, completing the 3.1.24 fix for ``show_error()`` and ``show_exception()``.
+   -  Fixed path traversal (GHSA-mvmq-mwgf-m969, low) in the :doc:`Cache Library <libraries/caching>` 'file' driver: IDs with a ``..`` path segment or a NUL byte are refused. IDs with subfolders (``sub/item``) still work.
+   -  Fixed a CSRF token leak (GHSA-3c67-hqj6-gvx4, low) in :doc:`Form Helper <helpers/form_helper>` function ``form_open()``, which added the CSRF field to any action that contained the base URL. The field is now added only when the action starts with the base URL.
+
+      .. note:: With a path-only ``base_url`` (``'/'`` or ``'/app/'``), a full-URL action such as ``https://www.example.com/app/save`` no longer gets the CSRF field. Pass a relative URI or set a full ``base_url``.
+
+   -  Fixed command injection (GHSA-fc3c-4p9p-39vx, low) in the :doc:`Image Manipulation Library <libraries/image_lib>` NetPBM driver: the destination folder is now escaped, and each run uses its own temporary file instead of ``netpbm.tmp``. A failure to copy the result now returns ``FALSE`` with an error, where it used to return ``TRUE``. On Windows, a destination folder containing ``%``, ``!`` or ``"`` now fails, as the source path already did.
+
+Bug fixes for 3.1.26
+====================
+
+-  Fixed a bug where :doc:`Input Library <libraries/input>` method ``ip_address()`` threw a ``ValueError`` on PHP 8 (warnings on PHP 7.4) when ``REMOTE_ADDR`` was empty or not an address, a forwarding header was present and ``$config['proxy_ips']`` held a subnet. It now returns ``0.0.0.0``.
+
 Version 3.1.25
 ==============
 

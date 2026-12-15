@@ -474,7 +474,56 @@ class CI_Input {
 
 		$this->ip_address = $this->server('REMOTE_ADDR');
 
-		if ($proxy_ips)
+		if ($proxy_ips && config_item('proxy_ips_rightmost'))
+		{
+			if ($this->_is_proxy_ip($this->ip_address, $proxy_ips))
+			{
+				// Only the first of these headers that is present is read.
+				// If it holds no usable address, REMOTE_ADDR is kept: the
+				// client can set the other headers itself.
+				foreach (array('HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'HTTP_X_CLIENT_IP', 'HTTP_X_CLUSTER_CLIENT_IP') as $header)
+				{
+					if (($spoof = $this->server($header)) === NULL)
+					{
+						continue;
+					}
+
+					// Each proxy appends the address it received the request
+					// from, so only the entries on the right were written by
+					// our own proxies. Read from the right, skip our proxies
+					// and stop at the first address that is not one of them.
+					$chain = array_reverse(explode(',', $spoof));
+					for ($i = 0, $c = count($chain); $i < $c; $i++)
+					{
+						$spoof = trim($chain[$i]);
+
+						// Some proxies add the port: 203.0.113.9:5555 or [2001:db8::9]:5555
+						if (preg_match('/^(?:\[([0-9a-f:.]+)\]|([0-9.]+))(?::[0-9]+)?$/i', $spoof, $match))
+						{
+							$spoof = $match[1] !== '' ? $match[1] : $match[2];
+						}
+
+						if ( ! $this->valid_ip($spoof))
+						{
+							$spoof = NULL;
+							break;
+						}
+						elseif ( ! $this->_is_proxy_ip($spoof, $proxy_ips))
+						{
+							break;
+						}
+					}
+
+					if ($spoof !== NULL)
+					{
+						$this->ip_address = $spoof;
+					}
+
+					break;
+				}
+			}
+		}
+		elseif ($proxy_ips)
 		{
 			foreach (array('HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'HTTP_X_CLIENT_IP', 'HTTP_X_CLUSTER_CLIENT_IP') as $header)
 			{
@@ -496,86 +545,9 @@ class CI_Input {
 				}
 			}
 
-			if ($spoof)
+			if ($spoof && $this->_is_proxy_ip($this->ip_address, $proxy_ips))
 			{
-				for ($i = 0, $c = count($proxy_ips); $i < $c; $i++)
-				{
-					// Check if we have an IP address or a subnet
-					if (strpos($proxy_ips[$i], '/') === FALSE)
-					{
-						// An IP address (and not a subnet) is specified.
-						// We can compare right away.
-						if ($proxy_ips[$i] === $this->ip_address)
-						{
-							$this->ip_address = $spoof;
-							break;
-						}
-
-						continue;
-					}
-
-					// We have a subnet ... now the heavy lifting begins
-					isset($separator) OR $separator = $this->valid_ip($this->ip_address, 'ipv6') ? ':' : '.';
-
-					// If the proxy entry doesn't match the IP protocol - skip it
-					if (strpos($proxy_ips[$i], $separator) === FALSE)
-					{
-						continue;
-					}
-
-					// Convert the REMOTE_ADDR IP address to binary, if needed
-					if ( ! isset($ip, $sprintf))
-					{
-						if ($separator === ':')
-						{
-							// Make sure we're have the "full" IPv6 format
-							$ip = explode(':',
-								str_replace('::',
-									str_repeat(':', 9 - substr_count($this->ip_address, ':')),
-									$this->ip_address
-								)
-							);
-
-							for ($j = 0; $j < 8; $j++)
-							{
-								$ip[$j] = intval($ip[$j], 16);
-							}
-
-							$sprintf = '%016b%016b%016b%016b%016b%016b%016b%016b';
-						}
-						else
-						{
-							$ip = explode('.', $this->ip_address);
-							$sprintf = '%08b%08b%08b%08b';
-						}
-
-						$ip = vsprintf($sprintf, $ip);
-					}
-
-					// Split the netmask length off the network address
-					sscanf($proxy_ips[$i], '%[^/]/%d', $netaddr, $masklen);
-
-					// Again, an IPv6 address is most likely in a compressed form
-					if ($separator === ':')
-					{
-						$netaddr = explode(':', str_replace('::', str_repeat(':', 9 - substr_count($netaddr, ':')), $netaddr));
-						for ($j = 0; $j < 8; $j++)
-						{
-							$netaddr[$j] = intval($netaddr[$j], 16);
-						}
-					}
-					else
-					{
-						$netaddr = explode('.', $netaddr);
-					}
-
-					// Convert to binary and finally compare
-					if (strncmp($ip, vsprintf($sprintf, $netaddr), $masklen) === 0)
-					{
-						$this->ip_address = $spoof;
-						break;
-					}
-				}
+				$this->ip_address = $spoof;
 			}
 		}
 
@@ -585,6 +557,107 @@ class CI_Input {
 		}
 
 		return $this->ip_address;
+	}
+
+	// --------------------------------------------------------------------
+
+	/**
+	 * Is the address one of the trusted proxies?
+	 *
+	 * Compares an address with the $config['proxy_ips'] entries, each an
+	 * address or a subnet (e.g. 192.168.5.0/24).
+	 *
+	 * @param	string	$ip		IP address
+	 * @param	string[]	$proxy_ips	Trusted proxy addresses and subnets
+	 * @return	bool
+	 */
+	protected function _is_proxy_ip($ip, array $proxy_ips)
+	{
+		for ($i = 0, $c = count($proxy_ips); $i < $c; $i++)
+		{
+			// Check if we have an IP address or a subnet
+			if (strpos($proxy_ips[$i], '/') === FALSE)
+			{
+				// An IP address (and not a subnet) is specified.
+				// We can compare right away.
+				if ($proxy_ips[$i] === $ip)
+				{
+					return TRUE;
+				}
+
+				continue;
+			}
+
+			// A subnet can only hold a valid address
+			isset($valid) OR $valid = $this->valid_ip($ip);
+			if ( ! $valid)
+			{
+				continue;
+			}
+
+			// We have a subnet ... now the heavy lifting begins
+			isset($separator) OR $separator = $this->valid_ip($ip, 'ipv6') ? ':' : '.';
+
+			// If the proxy entry doesn't match the IP protocol - skip it
+			if (strpos($proxy_ips[$i], $separator) === FALSE)
+			{
+				continue;
+			}
+
+			// Convert the IP address to binary, if needed
+			if ( ! isset($bin, $sprintf))
+			{
+				if ($separator === ':')
+				{
+					// Make sure we're have the "full" IPv6 format
+					$bin = explode(':',
+						str_replace('::',
+							str_repeat(':', 9 - substr_count($ip, ':')),
+							$ip
+						)
+					);
+
+					for ($j = 0; $j < 8; $j++)
+					{
+						$bin[$j] = intval($bin[$j], 16);
+					}
+
+					$sprintf = '%016b%016b%016b%016b%016b%016b%016b%016b';
+				}
+				else
+				{
+					$bin = explode('.', $ip);
+					$sprintf = '%08b%08b%08b%08b';
+				}
+
+				$bin = vsprintf($sprintf, $bin);
+			}
+
+			// Split the netmask length off the network address
+			sscanf($proxy_ips[$i], '%[^/]/%d', $netaddr, $masklen);
+
+			// Again, an IPv6 address is most likely in a compressed form
+			if ($separator === ':')
+			{
+				$netaddr = explode(':', str_replace('::', str_repeat(':', 9 - substr_count($netaddr, ':')), $netaddr));
+				for ($j = 0; $j < 8; $j++)
+				{
+					$netaddr[$j] = intval($netaddr[$j], 16);
+				}
+			}
+			else
+			{
+				$netaddr = explode('.', $netaddr);
+			}
+
+			// Convert to binary and finally compare
+			if (strncmp($bin, vsprintf($sprintf, $netaddr), $masklen) === 0)
+			{
+				return TRUE;
+			}
+		}
+
+		return FALSE;
 	}
 
 	// --------------------------------------------------------------------

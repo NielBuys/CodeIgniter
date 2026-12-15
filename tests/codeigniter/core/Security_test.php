@@ -380,6 +380,15 @@ class Security_test extends CI_TestCase {
 		$this->assertEquals("This is a double encoded %25 percent symbol.", $output_string);
 	}
 
+	public function test_xss_clean_double_and_split_encodings_are_kept()
+	{
+		// %25 and %43 are not among the encodings xss_clean() decodes, so
+		// these are not decoded into <script>; on purpose, see the comment
+		// in xss_clean(). They stay inert in HTML.
+		$this->assertEquals('%253Cscript%253E', $this->security->xss_clean('%253Cscript%253E'));
+		$this->assertEquals('%3%43script%3%45', $this->security->xss_clean('%3%43script%3%45'));
+	}
+
 	public function test_xss_clean_case_sensitive_percent_encoding()
 	{
 		// Uppercase and lowercase hex encoding + malicious encoding (%3C, %3E)

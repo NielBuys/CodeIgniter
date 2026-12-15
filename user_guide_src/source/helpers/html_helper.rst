@@ -62,6 +62,10 @@ The following functions are available:
 	:returns:	HTML image tag
 	:rtype:	string
 
+	.. note:: The URL and the values of the array form are escaped for the
+		attribute; text that is already escaped is left as it is. Extra
+		attributes passed as ``$attributes`` are written as given.
+
 	Lets you create HTML <img /> tags. The first parameter contains the
 	image source. Example::
 
@@ -103,6 +107,9 @@ The following functions are available:
 	:param	bool	$index_page: Whether to treat $src as a routed URI string
 	:returns:	HTML link tag
 	:rtype:	string
+
+	.. note:: The URL and the attribute values are escaped for the
+		attribute; text that is already escaped is left as it is.
 
 	Lets you create HTML <link /> tags. This is useful for stylesheet links,
 	as well as other links. The parameters are *href*, with optional *rel*,
@@ -276,6 +283,9 @@ The following functions are available:
 	:param	string	$newline: Newline character
 	:returns:	HTML meta tag
 	:rtype:	string
+
+	.. note:: The name and content are escaped for the attribute; text
+		that is already escaped is left as it is.
 
 	Helps you generate meta tags. You can pass strings to the function, or
 	simple arrays, or multidimensional ones.

@@ -390,15 +390,28 @@ class CI_Security {
 		$str = remove_invisible_characters($str);
 
 		/*
-		 * URL Decode
+		 * URL Decode: only the characters that build markup
 		 *
-		 * Just in case stuff like this is submitted:
+		 * Decodes these ten encodings (also when written with spaces, as
+		 * "% 3C") so that the filters below see the characters they match.
+		 * Everything else is left as it is.
 		 *
-		 * <a href="http://%77%77%77%2E%67%6F%6F%67%6C%65%2E%63%6F%6D">Google</a>
+		 * This differs from CodeIgniter 3 upstream on purpose (since 3.1.19).
+		 * Upstream decoded the whole string with rawurldecode() and also
+		 * decoded %-sequences written with spaces, repeating until the
+		 * string stopped changing. That altered ordinary text: in
+		 * "60% acqua", "% ac" was read as an encoding, giving "60", the
+		 * byte 0xAC and "qua", which is not valid UTF-8.
 		 *
-		 * Note: Use rawurldecode() so it does not remove plus signs
+		 * Because only these ten are decoded, double encodings ("%253C")
+		 * and split encodings ("%3%43") are returned as they are, not
+		 * decoded and filtered. Browsers do not URL-decode HTML text, and
+		 * decode a URL only once, so these stay inert in a page. An
+		 * application that URL-decodes the cleaned output (e.g. puts it in
+		 * a URL and reads it back) must run xss_clean() again on the
+		 * decoded value.
 		 */
-		// List of known malicious encoded patterns (hexadecimal)
+		// Encodings of the characters that build markup (hexadecimal)
 		$malicious_encodings = [
 			'%3C' => '<',  // <
 			'%3E' => '>',  // >
@@ -796,6 +809,11 @@ class CI_Security {
 			$bad[] = '/';
 		}
 
+		// Backslashes are removed inside the loop. Removing them afterwards
+		// (stripslashes() did) could form a new '../' or '..\' after the
+		// checks, and turned '\0' into a NUL byte.
+		$bad[] = '\\';
+
 		$str = remove_invisible_characters($str, FALSE);
 
 		do
@@ -805,7 +823,7 @@ class CI_Security {
 		}
 		while ($old !== $str);
 
-		return stripslashes($str);
+		return $str;
 	}
 
 	// ----------------------------------------------------------------

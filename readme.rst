@@ -22,7 +22,7 @@ https://github.com/NielBuys/CodeIgniter/releases
 Server Requirements
 *******************
 
-PHP version 7.4 or newer is recommended (PHP 8.5 ready).
+PHP version 7.4 or newer is recommended (PHP 8.6 ready).
 
 ************
 Installation
@@ -63,6 +63,7 @@ Resources
 *********
 
 -  `User Guide <https://codeigniter.com/userguide3/>`_
+-  `What this fork adds <https://github.com/NielBuys/CodeIgniter/blob/develop/docs/fork-additions.md>`_ (settings and features not in the CodeIgniter 3 user guide)
 -  `Contributing Guide <https://github.com/NielBuys/CodeIgniter/blob/develop/contributing.md>`_
 -  `Language File Translations <https://github.com/bcit-ci/codeigniter3-translations>`_
 -  `Community Forums <http://forum.codeigniter.com/>`_

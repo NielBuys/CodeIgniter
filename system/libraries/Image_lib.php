@@ -717,7 +717,17 @@ class CI_Image_lib {
 		// Allowed rotation values
 		$degs = array(90, 180, 270, 'vrt', 'hor');
 
-		if ($this->rotation_angle === '' OR ! in_array($this->rotation_angle, $degs))
+		// An allowed angle given as a string or float ('90', ' 90 ', 90.0) is
+		// used as the integer. Everything else must match exactly: a loose
+		// match accepted text such as '90;id' on PHP 7, which the ImageMagick
+		// driver would then pass to the shell.
+		$angle = is_string($this->rotation_angle) ? trim($this->rotation_angle) : $this->rotation_angle;
+		if (is_numeric($angle) && in_array((float) $angle, array(90.0, 180.0, 270.0), TRUE))
+		{
+			$this->rotation_angle = (int) $angle;
+		}
+
+		if ($this->rotation_angle === '' OR ! in_array($this->rotation_angle, $degs, TRUE))
 		{
 			$this->set_error('imglib_rotation_angle_required');
 			return FALSE;
@@ -989,7 +999,22 @@ class CI_Image_lib {
 			$cmd_inner = 'pnmscale -xysize '.$this->width.' '.$this->height;
 		}
 
-		$cmd = $this->library_path.$cmd_in.' '.escapeshellarg($this->full_src_path).' | '.$cmd_inner.' | '.$cmd_out.' > '.$this->dest_folder.'netpbm.tmp';
+		// With NetPBM we have to create a temporary image.
+		// If you try manipulating the original it fails so
+		// we have to rename the temp file. A unique name, so that
+		// requests working in the same folder at the same time
+		// don't overwrite each other's output. tempnam() falls back to the
+		// system's temporary directory when the destination folder can't be
+		// written to, which must fail as writing the file there would.
+		$temp_file = @tempnam($this->dest_folder, 'netpbm');
+		if ($temp_file === FALSE OR realpath(dirname($temp_file)) !== realpath($this->dest_folder))
+		{
+			$temp_file === FALSE OR unlink($temp_file);
+			$this->set_error('imglib_image_process_failed');
+			return FALSE;
+		}
+
+		$cmd = $this->library_path.$cmd_in.' '.escapeshellarg($this->full_src_path).' | '.$cmd_inner.' | '.$cmd_out.' > '.escapeshellarg($temp_file);
 
 		$retval = 1;
 		// exec() might be disabled
@@ -1001,15 +1026,19 @@ class CI_Image_lib {
 		// Did it work?
 		if ($retval > 0)
 		{
+			unlink($temp_file);
 			$this->set_error('imglib_image_process_failed');
 			return FALSE;
 		}
 
-		// With NetPBM we have to create a temporary image.
-		// If you try manipulating the original it fails so
-		// we have to rename the temp file.
-		copy($this->dest_folder.'netpbm.tmp', $this->full_dst_path);
-		unlink($this->dest_folder.'netpbm.tmp');
+		$copied = copy($temp_file, $this->full_dst_path);
+		unlink($temp_file);
+
+		if ( ! $copied)
+		{
+			$this->set_error('imglib_image_process_failed');
+			return FALSE;
+		}
 		chmod($this->full_dst_path, $this->file_permissions);
 
 		return TRUE;

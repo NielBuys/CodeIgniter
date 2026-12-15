@@ -42,8 +42,8 @@ services:
     build:
       context: .
       args:
-        PHP: ${PHP_VERSION:-8.5}
-    image: codeigniter-tests:${PHP_VERSION:-8.5}
+        PHP: ${PHP_VERSION:-8.6}
+    image: codeigniter-tests:${PHP_VERSION:-8.6}
     network_mode: "service:mysql"
     environment:
       COMPOSER_CACHE_DIR: /composer-cache

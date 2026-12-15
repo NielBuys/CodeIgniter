@@ -1295,6 +1295,15 @@ class CI_Form_validation {
 	 */
 	public function valid_email($str)
 	{
+		// Converting a domain with idn_to_ascii() takes time that grows with
+		// the square of its length, so very long input is refused first. A
+		// real address is far shorter, even written with decomposed
+		// characters that take several bytes each.
+		if (is_string($str) && strlen($str) > 4096)
+		{
+			return FALSE;
+		}
+
 		if (function_exists('idn_to_ascii') && preg_match('#\A([^@]+)@(.+)\z#', $str, $matches))
 		{
 			$domain = defined('INTL_IDNA_VARIANT_UTS46')

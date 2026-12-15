@@ -809,6 +809,11 @@ class CI_Security {
 			$bad[] = '/';
 		}
 
+		// Backslashes are removed inside the loop. Removing them afterwards
+		// (stripslashes() did) could form a new '../' or '..\' after the
+		// checks, and turned '\0' into a NUL byte.
+		$bad[] = '\\';
+
 		$str = remove_invisible_characters($str, FALSE);
 
 		do
@@ -818,7 +823,7 @@ class CI_Security {
 		}
 		while ($old !== $str);
 
-		return stripslashes($str);
+		return $str;
 	}
 
 	// ----------------------------------------------------------------

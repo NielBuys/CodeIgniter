@@ -366,6 +366,19 @@ Class Reference
 			HTTP_CLIENT_IP, HTTP_X_CLIENT_IP or HTTP_X_CLUSTER_CLIENT_IP
 			address for the allowed IP addresses.
 
+			By default it takes the first address in the header, which the
+			client can set to anything. Set ``$config['proxy_ips_rightmost']``
+			to TRUE to read the header from the right instead: the addresses of
+			your own proxies are skipped and the first other address, the one
+			your proxy received the request from, is returned (a port after it
+			is dropped). In that mode only the first of these headers that is
+			present is read, and if it holds no usable address the request's
+			own address (REMOTE_ADDR) is returned.
+
+			In either mode the headers are tried in the order above, so have
+			your proxies remove the ones they do not set themselves: a client
+			could otherwise send one that is passed on unchanged.
+
 	.. php:method:: valid_ip($ip[, $which = ''])
 
 		:param	string	$ip: IP address

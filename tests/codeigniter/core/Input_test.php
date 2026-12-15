@@ -308,6 +308,114 @@ class Input_test extends CI_TestCase {
 
 	// --------------------------------------------------------------------
 
+	public function test_ip_address_rightmost()
+	{
+		$headers = array('HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP', 'HTTP_X_CLIENT_IP', 'HTTP_X_CLUSTER_CLIENT_IP');
+		foreach ($headers as $header)
+		{
+			unset($_SERVER[$header]);
+		}
+
+		$ip = function ($remote_addr, $forwarded_for, $client_ip = NULL)
+		{
+			$_SERVER['REMOTE_ADDR'] = $remote_addr;
+			$_SERVER['HTTP_X_FORWARDED_FOR'] = $forwarded_for;
+			if ($client_ip === NULL)
+			{
+				unset($_SERVER['HTTP_CLIENT_IP']);
+			}
+			else
+			{
+				$_SERVER['HTTP_CLIENT_IP'] = $client_ip;
+			}
+
+			$this->input->ip_address = FALSE;
+			return $this->input->ip_address();
+		};
+
+		try
+		{
+			$this->ci_set_config('proxy_ips', '10.0.0.1');
+
+			// Off by default: the first address in the list, as before
+			$this->ci_set_config('proxy_ips_rightmost', NULL);
+			$this->assertSame('198.51.100.7', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9'));
+			$this->ci_set_config('proxy_ips_rightmost', FALSE);
+			$this->assertSame('198.51.100.7', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9'));
+
+			// On: the address our proxy appended, not the one the client sent
+			$this->ci_set_config('proxy_ips_rightmost', TRUE);
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9'));
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', '203.0.113.9'));
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', ' 198.51.100.7 ,203.0.113.9 '));
+
+			// Not from a trusted proxy: the headers are ignored
+			$this->assertSame('192.0.2.50', $ip('192.0.2.50', '198.51.100.7, 203.0.113.9'));
+
+			// Several trusted proxies, by address and by subnet
+			$this->ci_set_config('proxy_ips', '10.0.0.1, 10.0.0.2');
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9, 10.0.0.2'));
+			$this->ci_set_config('proxy_ips', array('10.0.0.0/24'));
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9, 10.0.0.5'));
+			$this->assertSame('10.0.1.5', $ip('10.0.0.1', '198.51.100.7, 10.0.1.5, 10.0.0.5'));
+
+			// Only trusted proxies in the list: the one furthest away
+			$this->assertSame('10.0.0.3', $ip('10.0.0.1', '10.0.0.3, 10.0.0.2'));
+
+			// A port added by the proxy is dropped
+			$this->assertSame('203.0.113.9', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9:5555'));
+			$this->assertSame('2001:db8::9', $ip('10.0.0.1', '198.51.100.7, [2001:db8::9]:5555'));
+			$this->assertSame('2001:db8::9', $ip('10.0.0.1', '[2001:db8::9]'));
+
+			// An entry that is not an address stops the reading and
+			// REMOTE_ADDR is kept; the other headers, which the client
+			// can set, are not read once one is present
+			$this->assertSame('10.0.0.1', $ip('10.0.0.1', '198.51.100.7, unknown, 10.0.0.2'));
+			$this->assertSame('10.0.0.1', $ip('10.0.0.1', '198.51.100.7, '));
+			$this->assertSame('10.0.0.1', $ip('10.0.0.1', '198.51.100.7, 203.0.113.9:x'));
+			$this->assertSame('10.0.0.1', $ip('10.0.0.1', '198.51.100.7, unknown', '203.0.113.20'));
+
+			// Without X-Forwarded-For, the next header present is read
+			$_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+			unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+			$_SERVER['HTTP_CLIENT_IP'] = '203.0.113.20';
+			$this->input->ip_address = FALSE;
+			$this->assertSame('203.0.113.20', $this->input->ip_address());
+
+			// IPv6 proxies and clients
+			$this->ci_set_config('proxy_ips', '2001:db8::/32');
+			$this->assertSame('203.0.113.9', $ip('2001:db8::1', '198.51.100.7, 203.0.113.9, 2001:db8::2'));
+			$this->assertSame('2001:db9::9', $ip('2001:db8::1', '2001:db9::7, 2001:db9::9'));
+
+			// No usable REMOTE_ADDR (e.g. on the command line), with a subnet
+			// in proxy_ips: no error, in either mode
+			foreach (array(TRUE, FALSE) as $rightmost)
+			{
+				$this->ci_set_config('proxy_ips_rightmost', $rightmost);
+				$this->ci_set_config('proxy_ips', '10.0.0.0/8, 2001:db8::/32');
+				$this->assertSame('0.0.0.0', $ip('', '203.0.113.9'));
+				$this->assertSame('0.0.0.0', $ip('unix:', '203.0.113.9'));
+				unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+				$this->input->ip_address = FALSE;
+				$this->assertSame('0.0.0.0', $this->input->ip_address());
+			}
+		}
+		finally
+		{
+			foreach ($headers as $header)
+			{
+				unset($_SERVER[$header]);
+			}
+
+			$this->ci_set_config('proxy_ips', '');
+			$this->ci_set_config('proxy_ips_rightmost', NULL);
+			$this->input->ip_address = FALSE;
+			$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+		}
+	}
+
+	// --------------------------------------------------------------------
+
 	public function test_user_agent()
 	{
 		$_SERVER['HTTP_USER_AGENT'] = 'test';

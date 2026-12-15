@@ -530,3 +530,28 @@ $config['rewrite_short_tags'] = FALSE;
 | Array:		array('10.0.1.200', '192.168.5.0/24')
 */
 $config['proxy_ips'] = '';
+
+/*
+|--------------------------------------------------------------------------
+| Reverse Proxy IPs: read the forwarded address from the right
+|--------------------------------------------------------------------------
+|
+| A proxy adds the address it received the request from to the end of
+| X-Forwarded-For, after any addresses the client sent itself. By default
+| the first address in the list is used, which the client can choose.
+|
+| Set this to TRUE to read the list from the right instead, skipping the
+| addresses listed in $config['proxy_ips'], and use the first address that
+| is not one of your proxies (the leftmost, if they all are). A port after
+| an address is dropped. If an entry is not an address, REMOTE_ADDR is
+| used. Only the first of X-Forwarded-For, Client-IP, X-Client-IP and
+| X-Cluster-Client-IP that is present is read, so have your proxies remove
+| any of these they do not set themselves.
+|
+| Turn it on when all your proxies add to the header (most load balancers
+| and web servers do, e.g. nginx with $proxy_add_x_forwarded_for). It makes
+| no difference for a proxy that replaces the header with a single address.
+|
+| Has no effect when $config['proxy_ips'] is empty.
+*/
+$config['proxy_ips_rightmost'] = FALSE;
